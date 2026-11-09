@@ -1,4 +1,3 @@
-
 import { useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
 import "../components/style/AddEmployee.css";
@@ -8,6 +7,8 @@ function AddEmployee({ onEmployeeAdded, onClose }) {
 
   const [departments, setDepartments] = useState([]);
   const [loading, setLoading] = useState(true);
+
+  const [submitting, setSubmitting] = useState(false);
 
   const [formData, setFormData] = useState({
     name: "",
@@ -23,14 +24,11 @@ function AddEmployee({ onEmployeeAdded, onClose }) {
     const token = localStorage.getItem("token");
 
     try {
-      const response = await fetch(
-        "http://localhost:5000/api/departments",
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
-      );
+      const response = await fetch("http://localhost:5000/api/departments", {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
 
       const data = await response.json();
 
@@ -44,8 +42,7 @@ function AddEmployee({ onEmployeeAdded, onClose }) {
       if (user?.role === "manager") {
         const myDepartments = data.filter(
           (department) =>
-            department.manager &&
-            department.manager._id === user.id
+            department.manager && department.manager._id === user.id,
         );
 
         setDepartments(myDepartments);
@@ -98,26 +95,66 @@ function AddEmployee({ onEmployeeAdded, onClose }) {
     const token = localStorage.getItem("token");
 
     try {
-      const response = await fetch(
-        "http://localhost:5000/api/auth/employees",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify(formData),
-        }
-      );
+      setSubmitting(true);
+
+      // Step 1: Create employee
+      const response = await fetch("http://localhost:5000/api/auth/employees", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(formData),
+      });
 
       const data = await response.json();
 
       if (!response.ok) {
-        alert(data.error || data.message);
+        alert(data.message || "Employee creation failed");
         return;
       }
 
-      alert("Employee created successfully");
+      const employeeId = data.employee?._id;
+
+      if (!employeeId) {
+        alert("Employee created, but employee ID was not returned.");
+        return;
+      }
+
+      // Step 2: Generate invitation
+      const invitationResponse = await fetch(
+        `http://localhost:5000/api/auth/employees/${employeeId}/invitation`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+
+      const invitationData = await invitationResponse.json();
+      console.log("Invitation status:", invitationResponse.status);
+      console.log("Invitation response:", invitationData);
+
+      if (!invitationResponse.ok) {
+        alert(
+          "Employee created successfully, but invitation generation failed: " +
+            (invitationData.message || "Unknown error"),
+        );
+
+        if (onEmployeeAdded) {
+          onEmployeeAdded();
+        }
+
+        return;
+      }
+
+      // Step 3: Create signup link for development testing
+      const invitationLink = `${window.location.origin}/employee-signup?token=${invitationData.invitationToken}`;
+
+      console.log("Employee invitation link:", invitationLink);
+
+      alert("Invitation link generated!\n\n" + invitationLink);
 
       if (onEmployeeAdded) {
         onEmployeeAdded();
@@ -141,13 +178,18 @@ function AddEmployee({ onEmployeeAdded, onClose }) {
     } catch (error) {
       console.error(error);
       alert("Server connection failed");
+    } finally {
+      setSubmitting(false);
     }
   };
 
   return (
-    <div className="employee-modal-overlay" onMouseDown={(e) => {
-      if (e.target === e.currentTarget) handleClose();
-    }}>
+    <div
+      className="employee-modal-overlay"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) handleClose();
+      }}
+    >
       <div
         className="employee-modal"
         role="dialog"
@@ -171,9 +213,7 @@ function AddEmployee({ onEmployeeAdded, onClose }) {
         </div>
 
         {loading ? (
-          <p className="employee-modal-loading">
-            Loading departments...
-          </p>
+          <p className="employee-modal-loading">Loading departments...</p>
         ) : (
           <form className="employee-modal-form" onSubmit={handleSubmit}>
             <div className="employee-form-grid">
@@ -229,7 +269,6 @@ function AddEmployee({ onEmployeeAdded, onClose }) {
                 />
               </div>
 
-
               <div className="employee-form-field">
                 <label htmlFor="employee-department">Department</label>
                 <select
@@ -283,8 +322,12 @@ function AddEmployee({ onEmployeeAdded, onClose }) {
                 Cancel
               </button>
 
-              <button type="submit" className="employee-submit-button">
-                Add Employee
+              <button
+                type="submit"
+                className="employee-submit-button"
+                disabled={submitting}
+              >
+                {submitting ? "Creating Employee..." : "Add Employee"}
               </button>
             </div>
           </form>
