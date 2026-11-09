@@ -18,6 +18,7 @@ import EditEmployee from "./pages/EditEmployee";
 import Departments from "./pages/Departments";
 import DepartmentDetails from "./pages/DepartmentDetails";
 import MyProfile from "./pages/MyProfile";
+import EmployeeSignup from "./pages/EmployeeSignup";
 
 import CreateAnnouncement from "./pages/CreateAnnouncement";
 
@@ -40,6 +41,9 @@ function App() {
       <Routes>
         {/* LOGIN */}
         <Route path="/" element={<Login />} />
+
+        {/* EMPLOYEE SIGN UP */}
+        <Route path="/employee-signup" element={<EmployeeSignup />} />
 
         {/* =========================
             ADMIN DASHBOARD
@@ -301,20 +305,19 @@ function App() {
         />
 
         {/* Task routes */}
-        <Route path="/tasks"
-        element={
-          <ProtectedRoute allowedRoles={["admin","manager","employee"]}>
-            <Layout>
-              <TaskList />
-            </Layout>
-          </ProtectedRoute>
-        }
+        <Route
+          path="/tasks"
+          element={
+            <ProtectedRoute allowedRoles={["admin", "manager", "employee"]}>
+              <Layout>
+                <TaskList />
+              </Layout>
+            </ProtectedRoute>
+          }
         />
 
         {/* my profile */}
-        <Route path="/my-profile" 
-        element={<MyProfile />}
-        />
+        <Route path="/my-profile" element={<MyProfile />} />
       </Routes>
     </BrowserRouter>
   );
