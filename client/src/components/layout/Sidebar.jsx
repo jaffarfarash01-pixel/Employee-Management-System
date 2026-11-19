@@ -29,7 +29,7 @@ function Sidebar({ collapsed, mobileOpen, closeMobile }) {
     localStorage.removeItem("role");
     localStorage.removeItem("name");
 
-    window.location.href = "/login";
+    window.location.href = "/";
   };
 
   const dashboardPath =

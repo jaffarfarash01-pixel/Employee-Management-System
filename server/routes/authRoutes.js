@@ -394,6 +394,8 @@ router.post("/login", async (req, res) => {
       },
     });
   } catch (error) {
+    console.log("login error" , error);
+    
     res.status(500).json({
       message: "server error",
       error: error.message,
