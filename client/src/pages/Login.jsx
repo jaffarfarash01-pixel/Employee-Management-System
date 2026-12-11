@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
 function Login() {
   const navigate = useNavigate();
@@ -23,9 +23,6 @@ function Login() {
       });
 
       const data = await response.json();
-      //       localStorage.setItem("token", data.token);
-      // localStorage.setItem("role", data.user.role);
-      // localStorage.setItem("name", data.user.name);
 
       if (!response.ok) {
         alert(data.message);
@@ -86,6 +83,8 @@ function Login() {
 
         <button type="submit">Login</button>
       </form>
+      <br />
+      <Link to="/employee-signup">sign up</Link>
     </div>
   );
 }

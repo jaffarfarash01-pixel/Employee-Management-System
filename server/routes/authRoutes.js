@@ -68,14 +68,13 @@ router.post("/register", async (req, res) => {
 });
 
 
-// CREATE EMPLOYEE
+
+// CREATE EMPLOYEE / ASSIGN REGISTERED USER TO DEPARTMENT
 router.post(
   "/employees",
   protect,
   authorize("admin", "manager"),
   async (req, res) => {
-    let createdUser = null;
-
     try {
       const {
         name,
@@ -88,7 +87,6 @@ router.post(
         status,
       } = req.body;
 
-      // Check required fields
       if (
         !name ||
         !email ||
@@ -103,20 +101,51 @@ router.post(
         });
       }
 
-      // Check whether email already exists
-      const existingUser = await User.findOne({ email });
+      // Find the already registered user
+      const existingUser = await User.findOne({
+        email: email.trim().toLowerCase(),
+      });
 
-      if (existingUser) {
-        return res.status(400).json({
-          message: "Email already exists",
+      if (!existingUser) {
+        return res.status(404).json({
+          message: "No registered user found with this email",
         });
       }
 
-      // Managers can add employees only to their own department
+      // Only employee accounts can be assigned
+      if (existingUser.role !== "employee") {
+        return res.status(400).json({
+          message: "Only employee accounts can be assigned",
+        });
+      }
+
+      // Check whether this user already has an employee profile
+      const existingEmployee = await Employee.findOne({
+        userId: existingUser._id,
+      });
+
+      if (existingEmployee) {
+        return res.status(400).json({
+          message: "This user is already assigned to a department",
+        });
+      }
+
+      // Check duplicate employee ID
+      const duplicateEmployeeId = await Employee.findOne({
+        employeeId,
+      });
+
+      if (duplicateEmployeeId) {
+        return res.status(400).json({
+          message: "Employee ID already exists",
+        });
+      }
+
+      // Managers can assign employees only to their own department
       if (req.user.role === "manager") {
-        const Department = require("../models/Department");
-        const selectedDepartment =
-          await Department.findById(department);
+        const selectedDepartment = await Department.findById(
+          department
+        );
 
         if (!selectedDepartment) {
           return res.status(404).json({
@@ -129,36 +158,14 @@ router.post(
           selectedDepartment.manager.toString() !== req.user.userId
         ) {
           return res.status(403).json({
-            message:
-              "You can only add employees to your own department",
+            message: "You can only assign employees to your own department",
           });
         }
       }
 
-      // Generate a random temporary password
-      // The employee must receive a secure password-setup invitation
-      const temporaryPassword = require("crypto")
-        .randomBytes(32)
-        .toString("hex");
-
-      const hashedPassword = await bcrypt.hash(
-        temporaryPassword,
-        12
-      );
-
-      // Create employee login account
-      const user = await User.create({
-        name,
-        email,
-        password: hashedPassword,
-        role: "employee",
-      });
-
-      createdUser = user;
-
-      // Create employee profile
+      // Create Employee profile using existing User
       const employee = await Employee.create({
-        userId: user._id,
+        userId: existingUser._id,
         employeeId,
         phone,
         department,
@@ -168,102 +175,96 @@ router.post(
       });
 
       return res.status(201).json({
-        message:
-          "Employee created successfully. Password setup invitation is not configured yet.",
+        message: "Registered employee assigned successfully",
         employee,
       });
     } catch (error) {
-      // Avoid leaving an orphan login account if profile creation fails
-      if (createdUser) {
-        await User.findByIdAndDelete(createdUser._id).catch(() => {});
-      }
-
-      console.error("Create employee error:", error.message);
+      console.error("Assign employee error:", error.message);
 
       return res.status(500).json({
-        message: "Unable to create employee",
+        message: "Unable to assign employee",
       });
     }
   }
 );
 
 
-/* CREATE EMPLOYEE INVITATION */
-router.post(
-  "/employees/:employeeId/invitation",
-  protect,
-  authorize("admin", "manager"),
-  async (req, res) => {
-    try {
-      const employee = await Employee.findById(
-        req.params.employeeId
-      ).populate("userId", "email role");
+// /* CREATE EMPLOYEE INVITATION */
+// router.post(
+//   "/employees/:employeeId/invitation",
+//   protect,
+//   authorize("admin", "manager"),
+//   async (req, res) => {
+//     try {
+//       const employee = await Employee.findById(
+//         req.params.employeeId
+//       ).populate("userId", "email role");
 
-      if (!employee || !employee.userId) {
-        return res.status(404).json({
-          message: "Employee not found",
-        });
-      }
+//       if (!employee || !employee.userId) {
+//         return res.status(404).json({
+//           message: "Employee not found",
+//         });
+//       }
 
-      // Only employee accounts can receive invitations
-      if (employee.userId.role !== "employee") {
-        return res.status(400).json({
-          message: "This account is not an employee account",
-        });
-      }
+//       // Only employee accounts can receive invitations
+//       if (employee.userId.role !== "employee") {
+//         return res.status(400).json({
+//           message: "This account is not an employee account",
+//         });
+//       }
 
-      // Managers can invite only employees in their department
-      if (req.user.role === "manager") {
-        const department = await Department.findById(
-          employee.department
-        );
+//       // Managers can invite only employees in their department
+//       if (req.user.role === "manager") {
+//         const department = await Department.findById(
+//           employee.department
+//         );
 
-        if (
-          !department ||
-          !department.manager ||
-          department.manager.toString() !== req.user.userId
-        ) {
-          return res.status(403).json({
-            message: "You can invite employees only in your department",
-          });
-        }
-      }
+//         if (
+//           !department ||
+//           !department.manager ||
+//           department.manager.toString() !== req.user.userId
+//         ) {
+//           return res.status(403).json({
+//             message: "You can invite employees only in your department",
+//           });
+//         }
+//       }
 
-      // Invalidate previous unused invitations for this email
-      await EmployeeInvitation.deleteMany({
-        email: employee.userId.email,
-        usedAt: null,
-      });
+//       // Invalidate previous unused invitations for this email
+//       await EmployeeInvitation.deleteMany({
+//         email: employee.userId.email,
+//         usedAt: null,
+//       });
 
-      // Generate a secure token; store only its SHA-256 hash
-      const token = crypto.randomBytes(32).toString("hex");
-      const tokenHash = crypto
-        .createHash("sha256")
-        .update(token)
-        .digest("hex");
+//       // Generate a secure token; store only its SHA-256 hash
+//       const token = crypto.randomBytes(32).toString("hex");
+//       const tokenHash = crypto
+//         .createHash("sha256")
+//         .update(token)
+//         .digest("hex");
 
-      await EmployeeInvitation.create({
-        email: employee.userId.email,
-        tokenHash,
-        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
-        createdBy: req.user.userId,
-      });
+//       await EmployeeInvitation.create({
+//         email: employee.userId.email,
+//         tokenHash,
+//         expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+//         createdBy: req.user.userId,
+//       });
 
-      // Return token temporarily for development/testing only.
-      // Do not expose this in production; send it through email instead.
-      return res.status(201).json({
-        message: "Invitation created. It expires in 24 hours.",
-        invitationToken: token,
-      });
-    } catch (error) {
-      console.error("Invitation creation error:", error.message);
+//       // Return token temporarily for development/testing only.
+//       // Do not expose this in production; send it through email instead.
+//       return res.status(201).json({
+//         message: "Invitation created. It expires in 24 hours.",
+//         invitationToken: token,
+//       });
+//     } catch (error) {
+//       console.error("Invitation creation error:", error.message);
 
-      return res.status(500).json({
-        message: "Unable to create invitation",
-      });
-    }
-  }
-);
+//       return res.status(500).json({
+//         message: "Unable to create invitation",
+//       });
+//     }
+//   }
+// );
 
 
 /* COMPLETE EMPLOYEE REGISTRATION */
