@@ -10,7 +10,6 @@ const Department = require("../models/Department");
 
 const router = express.Router();
 
-
 // PUBLIC EMPLOYEE REGISTRATION
 router.post("/register", async (req, res) => {
   try {
@@ -66,8 +65,6 @@ router.post("/register", async (req, res) => {
     });
   }
 });
-
-
 
 // CREATE EMPLOYEE / ASSIGN REGISTERED USER TO DEPARTMENT
 router.post(
@@ -143,9 +140,7 @@ router.post(
 
       // Managers can assign employees only to their own department
       if (req.user.role === "manager") {
-        const selectedDepartment = await Department.findById(
-          department
-        );
+        const selectedDepartment = await Department.findById(department);
 
         if (!selectedDepartment) {
           return res.status(404).json({
@@ -185,9 +180,8 @@ router.post(
         message: "Unable to assign employee",
       });
     }
-  }
+  },
 );
-
 
 // /* CREATE EMPLOYEE INVITATION */
 // router.post(
@@ -266,7 +260,6 @@ router.post(
 //   }
 // );
 
-
 /* COMPLETE EMPLOYEE REGISTRATION */
 router.post("/employees/complete-registration", async (req, res) => {
   try {
@@ -279,15 +272,13 @@ router.post("/employees/complete-registration", async (req, res) => {
       password.length > 128
     ) {
       return res.status(400).json({
-        message: "Provide a valid invitation and a password of 8–128 characters.",
+        message:
+          "Provide a valid invitation and a password of 8–128 characters.",
       });
     }
 
     // Hash the supplied invitation token before searching
-    const tokenHash = crypto
-      .createHash("sha256")
-      .update(token)
-      .digest("hex");
+    const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
 
     const invitation = await EmployeeInvitation.findOne({
       tokenHash,
@@ -331,7 +322,6 @@ router.post("/employees/complete-registration", async (req, res) => {
     });
   }
 });
-
 
 // UPDATE USER
 
@@ -413,8 +403,8 @@ router.post("/login", async (req, res) => {
       },
     });
   } catch (error) {
-    console.log("login error" , error);
-    
+    console.log("login error", error);
+
     res.status(500).json({
       message: "server error",
       error: error.message,
@@ -434,7 +424,6 @@ router.get("/users/:id", protect, authorize("admin"), async (req, res) => {
     }
 
     res.json(user);
-
   } catch (error) {
     res.status(500).json({
       message: "Server error",
@@ -446,9 +435,21 @@ router.get("/users/:id", protect, authorize("admin"), async (req, res) => {
 // GET ALL USERS
 router.get("/", protect, authorize("admin"), async (req, res) => {
   try {
-    const users = await User.find().select("-password");
+    const users = await User.find({ role: "employee" }).select("-password");
 
-    res.json(users);
+    const employeesWithNoProfile = await Promise.all(
+      users.map(async (user) => {
+        const employee = await Employee.findOne({
+          userId: user._id,
+        });
+
+        return employee ? null : user;
+      }),
+    );
+
+    const availableEmployees = employeesWithNoProfile.filter(Boolean);
+
+    res.json(availableEmployees);
   } catch (error) {
     res.status(500).json({
       message: "Server error",
@@ -461,7 +462,7 @@ router.get("/", protect, authorize("admin"), async (req, res) => {
 router.get("/managers", protect, authorize("admin"), async (req, res) => {
   try {
     const managers = await User.find({
-        role:"manager",
+      role: "manager",
     }).select("-password");
 
     res.json(managers);
@@ -474,20 +475,25 @@ router.get("/managers", protect, authorize("admin"), async (req, res) => {
 });
 
 // GET ALL EMPLOYEES
-router.get("/employees", protect, authorize("admin"), async (req, res) => {
-  try {
-    const employees = await User.find({
-        role:"employee",
-    }).select("-password");
+router.get(
+  "/employees",
+  protect,
+  authorize("admin", "manager"),
+  async (req, res) => {
+    try {
+      const employees = await User.find({
+        role: "employee",
+      }).select("-password");
 
-    res.json(employees);
-  } catch (error) {
-    res.status(500).json({
-      message: "Server error",
-      error: error.message,
-    });
-  }
-});
+      res.json(employees);
+    } catch (error) {
+      res.status(500).json({
+        message: "Server error",
+        error: error.message,
+      });
+    }
+  },
+);
 
 // DELETE USER
 router.delete("/:id", protect, authorize("admin"), async (req, res) => {

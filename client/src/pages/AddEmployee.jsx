@@ -1,3 +1,4 @@
+
 import { useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
 import "../components/style/AddEmployee.css";
@@ -6,8 +7,8 @@ function AddEmployee({ onEmployeeAdded, onClose }) {
   const navigate = useNavigate();
 
   const [departments, setDepartments] = useState([]);
+  const [registeredUsers, setRegisteredUsers] = useState([]);
   const [loading, setLoading] = useState(true);
-
   const [submitting, setSubmitting] = useState(false);
 
   const [formData, setFormData] = useState({
@@ -20,15 +21,19 @@ function AddEmployee({ onEmployeeAdded, onClose }) {
     joiningDate: "",
   });
 
+  // Fetch departments
   const fetchDepartments = async () => {
     const token = localStorage.getItem("token");
 
     try {
-      const response = await fetch("http://localhost:5000/api/departments", {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
+      const response = await fetch(
+        "http://localhost:5000/api/departments",
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
 
       const data = await response.json();
 
@@ -42,7 +47,8 @@ function AddEmployee({ onEmployeeAdded, onClose }) {
       if (user?.role === "manager") {
         const myDepartments = data.filter(
           (department) =>
-            department.manager && department.manager._id === user.id,
+            department.manager &&
+            department.manager._id === user.id
         );
 
         setDepartments(myDepartments);
@@ -51,20 +57,69 @@ function AddEmployee({ onEmployeeAdded, onClose }) {
       }
     } catch (error) {
       console.error(error);
-      alert("Server connection failed");
-    } finally {
-      setLoading(false);
+      alert("Unable to load departments");
+    }
+  };
+
+  // Fetch registered employees without profiles
+  const fetchRegisteredUsers = async () => {
+    const token = localStorage.getItem("token");
+
+    try {
+      const response = await fetch(
+        "http://localhost:5000/api/auth/employees",
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        alert(data.message || "Unable to load registered employees");
+        return;
+      }
+
+      setRegisteredUsers(data);
+    } catch (error) {
+      console.error(error);
+      alert("Unable to load registered employees");
     }
   };
 
   useEffect(() => {
-    fetchDepartments();
+    const loadData = async () => {
+      await Promise.all([
+        fetchDepartments(),
+        fetchRegisteredUsers(),
+      ]);
+
+      setLoading(false);
+    };
+
+    loadData();
   }, []);
 
+  // Handle normal input changes
   const handleChange = (e) => {
     setFormData({
       ...formData,
       [e.target.name]: e.target.value,
+    });
+  };
+
+  // Handle registered employee selection
+  const handleUserSelect = (e) => {
+    const selectedUser = registeredUsers.find(
+      (user) => user.email === e.target.value
+    );
+
+    setFormData({
+      ...formData,
+      email: selectedUser?.email || "",
+      name: selectedUser?.name || "",
     });
   };
 
@@ -76,6 +131,7 @@ function AddEmployee({ onEmployeeAdded, onClose }) {
     }
   };
 
+  // Submit employee profile
   const handleSubmit = async (e) => {
     e.preventDefault();
 
@@ -97,64 +153,26 @@ function AddEmployee({ onEmployeeAdded, onClose }) {
     try {
       setSubmitting(true);
 
-      // Step 1: Create employee
-      const response = await fetch("http://localhost:5000/api/auth/employees", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(formData),
-      });
+      const response = await fetch(
+        "http://localhost:5000/api/auth/employees",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(formData),
+        }
+      );
 
       const data = await response.json();
 
       if (!response.ok) {
-        alert(data.message || "Employee creation failed");
+        alert(data.message || "Employee assignment failed");
         return;
       }
 
-      const employeeId = data.employee?._id;
-
-      if (!employeeId) {
-        alert("Employee created, but employee ID was not returned.");
-        return;
-      }
-
-      // Step 2: Generate invitation
-      const invitationResponse = await fetch(
-        `http://localhost:5000/api/auth/employees/${employeeId}/invitation`,
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        },
-      );
-
-      const invitationData = await invitationResponse.json();
-      console.log("Invitation status:", invitationResponse.status);
-      console.log("Invitation response:", invitationData);
-
-      if (!invitationResponse.ok) {
-        alert(
-          "Employee created successfully, but invitation generation failed: " +
-            (invitationData.message || "Unknown error"),
-        );
-
-        if (onEmployeeAdded) {
-          onEmployeeAdded();
-        }
-
-        return;
-      }
-
-      // Step 3: Create signup link for development testing
-      const invitationLink = `${window.location.origin}/employee-signup?token=${invitationData.invitationToken}`;
-
-      console.log("Employee invitation link:", invitationLink);
-
-      alert("Invitation link generated!\n\n" + invitationLink);
+      alert("Employee assigned to department successfully!");
 
       if (onEmployeeAdded) {
         onEmployeeAdded();
@@ -199,7 +217,7 @@ function AddEmployee({ onEmployeeAdded, onClose }) {
         <div className="employee-modal-header">
           <div>
             <h2 id="add-employee-title">Add Employee</h2>
-            <p>Create a new employee profile</p>
+            <p>Assign a registered employee to a department</p>
           </div>
 
           <button
@@ -213,23 +231,40 @@ function AddEmployee({ onEmployeeAdded, onClose }) {
         </div>
 
         {loading ? (
-          <p className="employee-modal-loading">Loading departments...</p>
+          <p className="employee-modal-loading">
+            Loading departments and employees...
+          </p>
         ) : (
-          <form className="employee-modal-form" onSubmit={handleSubmit}>
+          <form
+            className="employee-modal-form"
+            onSubmit={handleSubmit}
+          >
             <div className="employee-form-grid">
+
+              {/* Registered employee */}
               <div className="employee-form-field">
-                <label htmlFor="employee-name">Full name</label>
-                <input
-                  id="employee-name"
-                  type="text"
-                  name="name"
-                  value={formData.name}
-                  onChange={handleChange}
-                  placeholder="Employee name"
+                <label htmlFor="registered-employee">
+                  Select Registered Employee
+                </label>
+
+                <select
+                  id="registered-employee"
+                  name="email"
+                  value={formData.email}
+                  onChange={handleUserSelect}
                   required
-                />
+                >
+                  <option value="">Select employee</option>
+
+                  {registeredUsers.map((user) => (
+                    <option key={user._id} value={user.email}>
+                      {user.name} ({user.email})
+                    </option>
+                  ))}
+                </select>
               </div>
 
+              {/* Employee ID */}
               <div className="employee-form-field">
                 <label htmlFor="employee-id">Employee ID</label>
                 <input
@@ -243,19 +278,7 @@ function AddEmployee({ onEmployeeAdded, onClose }) {
                 />
               </div>
 
-              <div className="employee-form-field">
-                <label htmlFor="employee-email">Email address</label>
-                <input
-                  id="employee-email"
-                  type="email"
-                  name="email"
-                  value={formData.email}
-                  onChange={handleChange}
-                  placeholder="employee@gmail.com"
-                  required
-                />
-              </div>
-
+              {/* Phone */}
               <div className="employee-form-field">
                 <label htmlFor="employee-phone">Phone number</label>
                 <input
@@ -269,6 +292,7 @@ function AddEmployee({ onEmployeeAdded, onClose }) {
                 />
               </div>
 
+              {/* Department */}
               <div className="employee-form-field">
                 <label htmlFor="employee-department">Department</label>
                 <select
@@ -279,14 +303,19 @@ function AddEmployee({ onEmployeeAdded, onClose }) {
                   required
                 >
                   <option value="">Select department</option>
+
                   {departments.map((department) => (
-                    <option key={department._id} value={department._id}>
+                    <option
+                      key={department._id}
+                      value={department._id}
+                    >
                       {department.name}
                     </option>
                   ))}
                 </select>
               </div>
 
+              {/* Position */}
               <div className="employee-form-field">
                 <label htmlFor="employee-position">Position</label>
                 <input
@@ -300,8 +329,11 @@ function AddEmployee({ onEmployeeAdded, onClose }) {
                 />
               </div>
 
+              {/* Joining date */}
               <div className="employee-form-field">
-                <label htmlFor="employee-joining-date">Joining date</label>
+                <label htmlFor="employee-joining-date">
+                  Joining date
+                </label>
                 <input
                   id="employee-joining-date"
                   type="date"
@@ -311,6 +343,7 @@ function AddEmployee({ onEmployeeAdded, onClose }) {
                   required
                 />
               </div>
+
             </div>
 
             <div className="employee-modal-actions">
@@ -327,7 +360,7 @@ function AddEmployee({ onEmployeeAdded, onClose }) {
                 className="employee-submit-button"
                 disabled={submitting}
               >
-                {submitting ? "Creating Employee..." : "Add Employee"}
+                {submitting ? "Assigning Employee..." : "Add Employee"}
               </button>
             </div>
           </form>
