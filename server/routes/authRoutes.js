@@ -10,31 +10,47 @@ const Department = require("../models/Department");
 
 const router = express.Router();
 
-router.post("/register", protect , authorize("admin"), async (req, res) => {
-  try {
-    const { name, email, password, role } = req.body;
 
-    // check if user exist or not
+// PUBLIC EMPLOYEE REGISTRATION
+router.post("/register", async (req, res) => {
+  try {
+    const { name, email, password } = req.body;
+
+    // Validate required fields
+    if (!name || !email || !password) {
+      return res.status(400).json({
+        message: "Please fill all required fields",
+      });
+    }
+
+    if (password.length < 8 || password.length > 128) {
+      return res.status(400).json({
+        message: "Password must be between 8 and 128 characters",
+      });
+    }
+
+    // Check whether email already exists
     const existingUser = await User.findOne({ email });
 
     if (existingUser) {
       return res.status(400).json({
-        message: "User already exists",
+        message: "Email already registered",
       });
     }
-    //  hash password
-    const hashedPassword = await bcrypt.hash(password, 10);
 
-    //  create user
+    // Hash password
+    const hashedPassword = await bcrypt.hash(password, 12);
+
+    // Create employee account only
     const user = await User.create({
       name,
       email,
       password: hashedPassword,
-      role,
+      role: "employee",
     });
 
-    res.status(201).json({
-      message: "User registered successfully",
+    return res.status(201).json({
+      message: "Registration successful",
       user: {
         id: user._id,
         name: user.name,
@@ -43,12 +59,14 @@ router.post("/register", protect , authorize("admin"), async (req, res) => {
       },
     });
   } catch (error) {
-    res.status(500).json({
-      message: "server Error",
-      error: error.message,
+    console.error("Registration error:", error);
+
+    return res.status(500).json({
+      message: "Registration failed",
     });
   }
 });
+
 
 // CREATE EMPLOYEE
 router.post(

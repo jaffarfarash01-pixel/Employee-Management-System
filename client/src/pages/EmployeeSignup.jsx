@@ -1,51 +1,48 @@
 
 import { useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import "../components/style/EmployeeSignup.css";
+import { useNavigate } from "react-router-dom";
 
 function EmployeeSignup() {
-  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
-  const token = searchParams.get("token");
+  const [formData, setFormData] = useState({
+    name: "",
+    email: "",
+    password: "",
+    confirmPassword: "",
+  });
 
-  const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+
+  const handleChange = (e) => {
+    setFormData({
+      ...formData,
+      [e.target.name]: e.target.value,
+    });
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError("");
 
-    if (!token) {
-      setError("Invitation token is missing.");
+    if (formData.password !== formData.confirmPassword) {
+      alert("Passwords do not match");
       return;
     }
 
-    if (password.length < 8) {
-      setError("Password must contain at least 8 characters.");
-      return;
-    }
-
-    if (password !== confirmPassword) {
-      setError("Passwords do not match.");
-      return;
-    }
+    setLoading(true);
 
     try {
-      setLoading(true);
-
       const response = await fetch(
-        "http://localhost:5000/api/auth/employees/complete-registration",
+        "http://localhost:5000/api/auth/register",
         {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
           },
           body: JSON.stringify({
-            token,
-            password,
+            name: formData.name,
+            email: formData.email,
+            password: formData.password,
           }),
         }
       );
@@ -53,15 +50,14 @@ function EmployeeSignup() {
       const data = await response.json();
 
       if (!response.ok) {
-        setError(data.message || "Registration failed.");
-        return;
+        throw new Error(data.message || "Registration failed");
       }
 
-      alert("Account created successfully. Please log in.");
+      alert("Registration successful! Please login.");
+
       navigate("/");
     } catch (error) {
-      console.error(error);
-      setError("Server connection failed.");
+      alert(error.message);
     } finally {
       setLoading(false);
     }
@@ -69,48 +65,57 @@ function EmployeeSignup() {
 
   return (
     <div className="signup-container">
-      <div className="signup-card">
-        <h1>Employee Sign Up</h1>
-        <p>Set your password to activate your employee account.</p>
+      <form className="signup-card" onSubmit={handleSubmit}>
+        <h2>Create Account</h2>
+        <p>Register as an employee</p>
 
-        {error && <p className="signup-error">{error}</p>}
+        <input
+          type="text"
+          name="name"
+          placeholder="Full Name"
+          value={formData.name}
+          onChange={handleChange}
+          required
+        />
 
-        <form onSubmit={handleSubmit}>
-          <div>
-            <label>New Password</label>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Enter new password"
-              minLength={8}
-              maxLength={128}
-              required
-            />
-          </div>
+        <input
+          type="email"
+          name="email"
+          placeholder="Email Address"
+          value={formData.email}
+          onChange={handleChange}
+          required
+        />
 
-          <div>
-            <label>Confirm Password</label>
-            <input
-              type="password"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              placeholder="Confirm new password"
-              minLength={8}
-              maxLength={128}
-              required
-            />
-          </div>
+        <input
+          type="password"
+          name="password"
+          placeholder="Password (minimum 8 characters)"
+          value={formData.password}
+          onChange={handleChange}
+          minLength={8}
+          maxLength={128}
+          required
+        />
 
-          <button type="submit" disabled={loading || !token}>
-            {loading ? "Creating Account..." : "Create Account"}
-          </button>
-        </form>
+        <input
+          type="password"
+          name="confirmPassword"
+          placeholder="Confirm Password"
+          value={formData.confirmPassword}
+          onChange={handleChange}
+          required
+        />
+
+        <button type="submit" disabled={loading}>
+          {loading ? "Creating Account..." : "Sign Up"}
+        </button>
 
         <p>
-          Already registered? <Link to="/">Login</Link>
+          Already have an account?{" "}
+          <span onClick={() => navigate("/")}>Login</span>
         </p>
-      </div>
+      </form>
     </div>
   );
 }
